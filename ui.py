@@ -4,7 +4,7 @@ import requests
 API_URL = "http://localhost:8005"
 
 questions = []
-page_body = ui.column()
+page_body = ui.column().classes("w-full max-w-2xl mx-auto gap-4")
 
 def api_get(path):
     try:
@@ -34,37 +34,64 @@ def api_post(path, data):
         ui.notify(f"Could not reach API: {e}", type="negative")
         return False
 
-# TODO: Create api_delete function that attempts to send a DELETE request to the API.
-# The request method should use the string f"{API_URL}{path}/{id}" to access the correct path,
-# where id refers to the id number of the question to be deleted. 
 def api_delete(path, id):
-    pass
+    try:
+        response = requests.delete(f"{API_URL}{path}/{id}", timeout=5)
+        response.raise_for_status()
+        return True
+    except requests.RequestException as e:
+        ui.notify(f"Could not delete question: {e}", type="negative")
+        return False
 
-# TODO: Create api_put function that attempts to send a PUT request to the API.
-# The request method should use the string f"{API_URL}{path}/{id}" to access the correct path,
-# where id refers to the id number of the question to be deleted. The data passed as an argument
-# to this function must be sent with the request so that the API knows the updated values to add 
-# to the dataset (similar to how data is sent in api_post).
 def api_put(path, id, data):
-    pass
+    try:
+        response = requests.put(f"{API_URL}{path}/{id}", json=data, timeout=5)
+        response.raise_for_status()
+        return True
+    except requests.RequestException as e:
+        ui.notify(f"Could not update question: {e}", type="negative")
+        return False
 
-# TODO: Add edit and delete buttons dynamically to each question card. 
+def delete_question(question):
+    if api_delete("/delete", question["id"]):
+        render_page()
+
+def edit_question(question):
+    with ui.dialog() as dialog, ui.card().classes("w-full max-w-md"):
+        ui.label("Edit question").classes("text-xl font-bold")
+        new_q = ui.textarea(label="Question", value=question["q"]).classes("w-full")
+        new_a = ui.textarea(label="Answer", value=question["a"]).classes("w-full")
+
+        def update_question():
+            if api_put("/update", question["id"], {"question": new_q.value, "answer": new_a.value}):
+                dialog.close()
+                render_page()
+
+        with ui.row():
+            ui.button("Update question", on_click=update_question)
+            ui.button("Cancel", on_click=dialog.close).props("flat")
+    dialog.open()
+
 def render_question(question):
-    with ui.card() as card:
-        card.on("click", lambda: toggle_answer(question["id"]))
-        ui.label(question["q"])
-        ui.label(question["a"]).classes("text-s text-green font-bold").bind_visibility_from(question["state"], "show_answer")
+    with ui.card().classes("w-full p-5 gap-3 border border-gray-300") as card:
+        card.on("click", lambda: toggle_answer(question))
+        ui.label(question["q"]).classes("text-lg font-bold cursor-pointer")
+        ui.label(question["a"]).classes("text-base text-green-900 bg-green-50 p-3 w-full").bind_visibility_from(question["state"], "show_answer")
+        with ui.row().classes("gap-2"):
+            ui.button("Edit").props("outline").on("click.stop", lambda: edit_question(question))
+            ui.button("Delete", color="red").props("outline").on("click.stop", lambda: delete_question(question))
 
-def toggle_answer(i):
-    questions[i]["state"]["show_answer"] = not questions[i]["state"]["show_answer"]
+def toggle_answer(question):
+    question["state"]["show_answer"] = not question["state"]["show_answer"]
 
 def add_new_question(question, answer):
-    api_post("/add", {"question": question, "answer": answer})
-    render_page()
+    if api_post("/add", {"question": question, "answer": answer}):
+        render_page()
 
 def render_text_inputs():
-    new_question_input = ui.input(label="New question").props("clearable")
-    new_answer_input = ui.input(label="New answer").props("clearable")
+    ui.label("Add a question").classes("text-xl font-bold mt-4")
+    new_question_input = ui.input(label="New question").props("clearable outlined").classes("w-full")
+    new_answer_input = ui.input(label="New answer").props("clearable outlined").classes("w-full")
     add_question_btn = ui.button(text="Add question", on_click=lambda: add_new_question(
         question=new_question_input.value,
         answer=new_answer_input.value
@@ -78,6 +105,8 @@ def render_page():
     questions = api_get("/questions")
     page_body.clear()
     with page_body:
+        ui.label("HCI Review Application").classes("text-3xl font-bold")
+        ui.label("Click a question card to show or hide its answer.").classes("text-gray-700")
         for question in questions:
             question["state"] = {"show_answer": False}
             render_question(question)
